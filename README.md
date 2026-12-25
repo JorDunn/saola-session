@@ -64,6 +64,10 @@ system libraries beyond what `zbus` and `wayland-client` already need
 
 User-level throughout — nothing here ever needs `sudo`.
 
+`polkit` must be installed. Without it, logind refuses the sleep inhibitor
+and the machine can go to sleep before the screen locks. The package depends
+on it, but a manual install does not check.
+
 ```bash
 install -Dm755 target/release/vordr ~/.local/bin/vordr
 ln -sf vordr ~/.local/bin/midgard-session
@@ -143,6 +147,9 @@ started as `midgard-lockscreen`.
 - The systemd user unit is now `midgard-session.service`.
   - A package install is started by the package's own symlink in
     `graphical-session.target.wants`. You do not need to enable it.
+    If you ever enabled the old unit by hand, a dangling link stays in
+    `~/.config/systemd/user/graphical-session.target.wants/`. It is harmless;
+    delete `saola-session.service` there.
   - For a manual install, disable the old unit and enable the new one by
     hand. Run the first command before you delete the old unit file, then
     follow [Install](#install) to put the new files in place:
