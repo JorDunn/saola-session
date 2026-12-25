@@ -149,9 +149,15 @@ logind side is degraded in a nested test, never crash** — a nested run exercis
 `idle.rs` while `sleep.rs` sits inert for lack of a real session is expected and
 correct, not a bug to chase. Real-session logind checks are **Jordan-driven,
 read-only where possible** (`busctl get-property`, `systemd-inhibit --list`,
-`journalctl --user -u midgard-session`), and **no stage or agent ever runs
-`systemctl suspend`** — suspend/resume end-to-end is a Jordan-run test Stage 8
-documents the sequence for, never something an agent triggers itself.
+`journalctl --user -u midgard-session`), and **no stage or agent ever suspends the
+host**. On the host, suspend/resume end-to-end is a Jordan-run test; the README
+documents the sequence.
+
+**Exception: agents may run `systemctl suspend` inside a disposable VM** (Jordan's
+decision, 2026-12-25). Send the command to the guest explicitly, for example over SSH,
+and in that same command check that `systemd-detect-virt --vm` succeeds, so that a
+dropped connection or a wrong shell cannot suspend the host:
+`ssh <vm> 'systemd-detect-virt --vm && systemctl suspend'`.
 
 ## Testing strategy (binding — see Architecture and PLAN.md's per-stage detail)
 
@@ -160,7 +166,8 @@ documents the sequence for, never something an agent triggers itself.
   state machines are unit-tested exhaustively with fakes (confirm, timeout,
   spawn-failure, already-locked, inhibit-during-idle variants) — no D-Bus in tests.
 - **Nested niri** exercises the Wayland side live, per the rule above.
-- Suspend/resume end-to-end is Jordan-run only; no stage performs a real suspend.
+- Suspend/resume end-to-end is Jordan-run on the host. Agents may run it inside a
+  disposable VM, per the rule above.
 
 ## Conventions
 
