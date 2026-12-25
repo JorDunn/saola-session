@@ -88,7 +88,7 @@ const INHIBIT_WHAT: &str = "sleep";
 
 /// The `who` string. This is what `systemd-inhibit --list` shows in its WHO
 /// column — Stage 4's live check greps for exactly this.
-const INHIBIT_WHO: &str = "saola-session";
+const INHIBIT_WHO: &str = "vordr";
 
 /// The `why` string, shown by `systemd-inhibit --list` in its WHY column.
 const INHIBIT_WHY: &str = "Lock the session before sleep";
@@ -242,7 +242,7 @@ impl std::error::Error for SpawnError {}
 /// owns and feeds to the machine as [`SleepEvent`]s), so a fake only has to
 /// answer two questions.
 pub trait Logind: Send + Sync + 'static {
-    /// `Inhibit("sleep", "saola-session", …, "delay") -> fd`
+    /// `Inhibit("sleep", "vordr", …, "delay") -> fd`
     /// (`docs/SIGNALS.md` §3). The returned [`Inhibitor`] holds the fd; the
     /// inhibitor is released by dropping it.
     fn acquire_delay_inhibitor(&self) -> BoxFuture<'_, Result<Inhibitor, LogindError>>;
@@ -372,7 +372,7 @@ impl SessionLocker {
                 warn!(
                     %trigger,
                     error = %err,
-                    "saola-session: could not read logind LockedHint; assuming the session is \
+                    "vordr: could not read logind LockedHint; assuming the session is \
                      UNLOCKED and spawning the locker (a spurious lock is preferable to an \
                      exposed session)"
                 );
@@ -383,7 +383,7 @@ impl SessionLocker {
         if already_locked {
             info!(
                 %trigger,
-                "saola-session: session already locked (LockedHint=true) — not spawning a second locker"
+                "vordr: session already locked (LockedHint=true) — not spawning a second locker"
             );
             return LockAttempt::AlreadyLocked;
         }
@@ -398,7 +398,7 @@ impl SessionLocker {
                 info!(
                     %trigger,
                     elapsed_ms = elapsed.as_millis(),
-                    "saola-session: a locker was spawned recently and LockedHint may not have \
+                    "vordr: a locker was spawned recently and LockedHint may not have \
                      caught up yet — treating the session as already locked rather than risk \
                      stacking a second locker"
                 );
@@ -409,14 +409,14 @@ impl SessionLocker {
         match self.spawner.spawn_locker().await {
             Ok(()) => {
                 *last_spawn = Some(Instant::now());
-                info!(%trigger, "saola-session: locker spawned");
+                info!(%trigger, "vordr: locker spawned");
                 LockAttempt::Spawned
             }
             Err(err) => {
                 error!(
                     %trigger,
                     error = %err,
-                    "saola-session: FAILED to spawn the locker — the session is NOT being locked"
+                    "vordr: FAILED to spawn the locker — the session is NOT being locked"
                 );
                 LockAttempt::SpawnFailed
             }
@@ -563,7 +563,7 @@ impl SleepMachine {
     pub async fn start(&mut self) {
         if !self.lock_before_sleep {
             info!(
-                "saola-session: lock-before-sleep is disabled in session.toml — not taking a \
+                "vordr: lock-before-sleep is disabled in session.toml — not taking a \
                  logind delay inhibitor; the logind Lock signal is still honored"
             );
             return;
@@ -601,7 +601,7 @@ impl SleepMachine {
                 // else. We subscribe purely so the journal shows the request
                 // arrived.
                 info!(
-                    "saola-session: logind Unlock signal received — ignored by design (unlocking \
+                    "vordr: logind Unlock signal received — ignored by design (unlocking \
                      is the locker's job, behind authentication)"
                 );
                 EventOutcome::NoAction
@@ -609,13 +609,13 @@ impl SleepMachine {
             SleepEvent::LogindRestarted => {
                 if !self.lock_before_sleep {
                     debug!(
-                        "saola-session: logind restarted with lock-before-sleep disabled — \
+                        "vordr: logind restarted with lock-before-sleep disabled — \
                          nothing to re-acquire"
                     );
                     return EventOutcome::NoAction;
                 }
                 warn!(
-                    "saola-session: systemd-logind restarted — any sleep inhibitor fd we held \
+                    "vordr: systemd-logind restarted — any sleep inhibitor fd we held \
                      refers to a logind that no longer exists; releasing it and acquiring a \
                      fresh one against the new logind"
                 );
@@ -634,9 +634,7 @@ impl SleepMachine {
     /// `PrepareForSleep(true)` — the `LockPending` sequence.
     async fn on_going_to_sleep(&mut self) -> EventOutcome {
         if !self.lock_before_sleep {
-            debug!(
-                "saola-session: PrepareForSleep(true) with lock-before-sleep disabled — nothing to do"
-            );
+            debug!("vordr: PrepareForSleep(true) with lock-before-sleep disabled — nothing to do");
             return EventOutcome::NoAction;
         }
 
@@ -647,7 +645,7 @@ impl SleepMachine {
             // that is already up; releasing again would be a no-op. So:
             // nothing, loudly enough to notice in the journal.
             warn!(
-                "saola-session: duplicate PrepareForSleep(true) while already ready to sleep — \
+                "vordr: duplicate PrepareForSleep(true) while already ready to sleep — \
                  ignoring (not spawning a second locker)"
             );
             return EventOutcome::NoAction;
@@ -674,14 +672,14 @@ impl SleepMachine {
                     Some(elapsed) => {
                         info!(
                             confirmation_ms = elapsed.as_millis(),
-                            "saola-session: lock confirmed (LockedHint=true) before sleep"
+                            "vordr: lock confirmed (LockedHint=true) before sleep"
                         );
                         SleepReadiness::Confirmed
                     }
                     None => {
                         warn!(
                             deadline_ms = self.deadline.as_millis(),
-                            "saola-session: lock NOT confirmed within the deadline — releasing the \
+                            "vordr: lock NOT confirmed within the deadline — releasing the \
                          sleep inhibitor and letting the suspend proceed; the locker was started, \
                          so it should be on screen by resume"
                         );
@@ -707,9 +705,7 @@ impl SleepMachine {
     async fn on_resume(&mut self) -> EventOutcome {
         if !self.lock_before_sleep {
             self.state = SleepState::Awake;
-            debug!(
-                "saola-session: PrepareForSleep(false) with lock-before-sleep disabled — nothing to do"
-            );
+            debug!("vordr: PrepareForSleep(false) with lock-before-sleep disabled — nothing to do");
             return EventOutcome::NoAction;
         }
 
@@ -717,7 +713,7 @@ impl SleepMachine {
         self.state = SleepState::Awake;
         info!(
             inhibitor_held,
-            "saola-session: resumed from sleep (PrepareForSleep(false))"
+            "vordr: resumed from sleep (PrepareForSleep(false))"
         );
         EventOutcome::Resumed { inhibitor_held }
     }
@@ -734,7 +730,7 @@ impl SleepMachine {
     /// should look at again.
     async fn ensure_inhibitor(&mut self) -> bool {
         if self.inhibitor.is_some() {
-            debug!("saola-session: sleep inhibitor already held; nothing to re-acquire");
+            debug!("vordr: sleep inhibitor already held; nothing to re-acquire");
             return true;
         }
 
@@ -747,7 +743,7 @@ impl SleepMachine {
                         who = INHIBIT_WHO,
                         why = INHIBIT_WHY,
                         mode = INHIBIT_MODE,
-                        "saola-session: holding a logind delay inhibitor"
+                        "vordr: holding a logind delay inhibitor"
                     );
                     return true;
                 }
@@ -756,7 +752,7 @@ impl SleepMachine {
                         attempt,
                         attempts = INHIBITOR_ACQUIRE_ATTEMPTS,
                         error = %err,
-                        "saola-session: could not take the logind sleep inhibitor"
+                        "vordr: could not take the logind sleep inhibitor"
                     );
                     if attempt < INHIBITOR_ACQUIRE_ATTEMPTS {
                         tokio::time::sleep(INHIBITOR_RETRY_BACKOFF).await;
@@ -767,7 +763,7 @@ impl SleepMachine {
 
         error!(
             attempts = INHIBITOR_ACQUIRE_ATTEMPTS,
-            "saola-session: NO sleep inhibitor held — the next suspend will not be delayed for \
+            "vordr: NO sleep inhibitor held — the next suspend will not be delayed for \
              the locker, so the session may reach sleep before the lock surface is up"
         );
         false
@@ -780,12 +776,9 @@ impl SleepMachine {
                 // Explicit, so the release reads as an action rather than as
                 // a value quietly going out of scope.
                 drop(inhibitor);
-                info!(reason, "saola-session: released the logind sleep inhibitor");
+                info!(reason, "vordr: released the logind sleep inhibitor");
             }
-            None => debug!(
-                reason,
-                "saola-session: no sleep inhibitor held; nothing to release"
-            ),
+            None => debug!(reason, "vordr: no sleep inhibitor held; nothing to release"),
         }
     }
 
@@ -809,7 +802,7 @@ impl SleepMachine {
                             warned = true;
                             warn!(
                                 error = %err,
-                                "saola-session: could not read LockedHint while waiting for lock \
+                                "vordr: could not read LockedHint while waiting for lock \
                                  confirmation; will keep trying until the deadline"
                             );
                         }
@@ -878,8 +871,12 @@ impl CommandLocker {
 impl LockerSpawner for CommandLocker {
     fn spawn_locker(&self) -> BoxFuture<'_, Result<(), SpawnError>> {
         Box::pin(async move {
-            let (program, args) = split_command(&self.command)
-                .ok_or_else(|| SpawnError::new("the configured locker command is empty"))?;
+            let (program, args) = split_command(&self.command).ok_or_else(|| {
+                SpawnError::new(
+                    "the configured locker command is empty; check the `locker` setting in \
+                         session.toml",
+                )
+            })?;
 
             let mut command = tokio::process::Command::new(&program);
             command.args(&args);
@@ -895,7 +892,7 @@ impl LockerSpawner for CommandLocker {
                     debug!(
                         program,
                         pid = child.id(),
-                        "saola-session: locker process started (detached)"
+                        "vordr: locker process started (detached)"
                     );
                     // Dropping the handle is what "detached" means here. We
                     // deliberately do not `wait()`: the locker outlives this
@@ -910,7 +907,8 @@ impl LockerSpawner for CommandLocker {
                     Ok(())
                 }
                 Err(err) => Err(SpawnError::new(format!(
-                    "could not start locker '{program}': {err}"
+                    "could not start locker '{program}': {err}; check the `locker` setting in \
+                     session.toml"
                 ))),
             }
         })
@@ -1165,14 +1163,14 @@ pub async fn connect(config: &SessionConfig) -> SleepWiring {
                 info!(
                     inhibit_delay_max_ms = inhibit_delay_max.map(|d| d.as_millis()),
                     confirmation_deadline_ms = deadline.as_millis(),
-                    "saola-session: connected to logind"
+                    "vordr: connected to logind"
                 );
                 (Arc::new(connection), Some(signals), deadline)
             }
             Err(err) => {
                 warn!(
                     error = %err,
-                    "saola-session: logind is unavailable at startup — before-sleep locking and \
+                    "vordr: logind is unavailable at startup — before-sleep locking and \
                      `loginctl lock-session` are inert until a reconnect succeeds (retried every \
                      {RECONNECT_INTERVAL:?} — Stage 7's finding E-1; expected inside a nested \
                      niri, which is not a logind session and will retry harmlessly forever; \
@@ -1227,7 +1225,7 @@ async fn connect_logind() -> Result<(LogindConnection, LogindSignals, Option<Dur
         .map_err(|err| LogindError::new(format!("logind Manager proxy failed: {err}")))?;
 
     let session_path = resolve_session_path(&connection, &manager).await?;
-    info!(session = %session_path.as_str(), "saola-session: resolved our logind session");
+    info!(session = %session_path.as_str(), "vordr: resolved our logind session");
 
     let session = proxies::LogindSessionProxy::builder(&connection)
         .path(session_path)
@@ -1276,7 +1274,7 @@ async fn connect_logind() -> Result<(LogindConnection, LogindSignals, Option<Dur
         Err(err) => {
             warn!(
                 error = %err,
-                "saola-session: could not read InhibitDelayMaxUSec; using the built-in deadline"
+                "vordr: could not read InhibitDelayMaxUSec; using the built-in deadline"
             );
             None
         }
@@ -1310,14 +1308,14 @@ async fn resolve_session_path(
         && !id.is_empty()
         && let Ok(path) = manager.get_session(&id).await
     {
-        debug!(id, "saola-session: session resolved from $XDG_SESSION_ID");
+        debug!(id, "vordr: session resolved from $XDG_SESSION_ID");
         return Ok(path);
     }
 
     // 2. Our own PID. Works when the daemon is inside a session scope.
     let pid = std::process::id();
     if let Ok(path) = manager.get_session_by_pid(pid).await {
-        debug!(pid, "saola-session: session resolved from our PID");
+        debug!(pid, "vordr: session resolved from our PID");
         return Ok(path);
     }
 
@@ -1346,7 +1344,7 @@ async fn resolve_session_path(
     }
     debug!(
         id,
-        "saola-session: session resolved from the user's display session"
+        "vordr: session resolved from the user's display session"
     );
     Ok(path)
 }
@@ -1412,7 +1410,7 @@ pub async fn run(wiring: SleepWiring, mut shutdown: tokio::sync::watch::Receiver
 
         info!(
             retry_in = ?RECONNECT_INTERVAL,
-            "saola-session: sleep module running degraded (no logind) — before-sleep locking and \
+            "vordr: sleep module running degraded (no logind) — before-sleep locking and \
              `loginctl lock-session` are inert until a reconnect succeeds"
         );
         tokio::select! {
@@ -1422,7 +1420,7 @@ pub async fn run(wiring: SleepWiring, mut shutdown: tokio::sync::watch::Receiver
             biased;
 
             _ = shutdown.changed() => {
-                info!("saola-session: sleep module stopping while degraded");
+                info!("vordr: sleep module stopping while degraded");
                 return;
             }
 
@@ -1430,7 +1428,7 @@ pub async fn run(wiring: SleepWiring, mut shutdown: tokio::sync::watch::Receiver
                 match connect_logind().await {
                     Ok((connection, new_signals, inhibit_delay_max)) => {
                         info!(
-                            "saola-session: logind reconnected — before-sleep locking is live again"
+                            "vordr: logind reconnected — before-sleep locking is live again"
                         );
                         logind.replace(Arc::new(connection)).await;
                         machine.set_deadline(confirmation_deadline(inhibit_delay_max));
@@ -1439,7 +1437,7 @@ pub async fn run(wiring: SleepWiring, mut shutdown: tokio::sync::watch::Receiver
                     Err(err) => {
                         warn!(
                             error = %err,
-                            "saola-session: still no logind — will retry in {RECONNECT_INTERVAL:?}"
+                            "vordr: still no logind — will retry in {RECONNECT_INTERVAL:?}"
                         );
                     }
                 }
@@ -1482,7 +1480,7 @@ pub async fn run(wiring: SleepWiring, mut shutdown: tokio::sync::watch::Receiver
             biased;
 
             _ = shutdown.changed() => {
-                info!("saola-session: sleep module stopping");
+                info!("vordr: sleep module stopping");
                 break;
             }
 
@@ -1491,12 +1489,12 @@ pub async fn run(wiring: SleepWiring, mut shutdown: tokio::sync::watch::Receiver
                     Some(signal) => match signal.args() {
                         Ok(args) => {
                             let start = args.start;
-                            debug!(start, "saola-session: PrepareForSleep received");
+                            debug!(start, "vordr: PrepareForSleep received");
                             machine.handle_event(SleepEvent::PrepareForSleep(start)).await;
                         }
                         Err(err) => warn!(
                             error = %err,
-                            "saola-session: could not decode a PrepareForSleep signal"
+                            "vordr: could not decode a PrepareForSleep signal"
                         ),
                     },
                     None => {
@@ -1510,7 +1508,7 @@ pub async fn run(wiring: SleepWiring, mut shutdown: tokio::sync::watch::Receiver
                         // locking again. Return, so `main.rs` exits non-zero
                         // and systemd restarts us into a fresh connection.
                         error!(
-                            "saola-session: the PrepareForSleep signal stream ended — the D-Bus \
+                            "vordr: the PrepareForSleep signal stream ended — the D-Bus \
                              connection is gone; stopping so the daemon is restarted rather than \
                              left half-alive"
                         );
@@ -1522,12 +1520,12 @@ pub async fn run(wiring: SleepWiring, mut shutdown: tokio::sync::watch::Receiver
             signal = next_signal(&mut lock) => {
                 match signal {
                     Some(_) => {
-                        info!("saola-session: logind Lock signal received");
+                        info!("vordr: logind Lock signal received");
                         machine.handle_event(SleepEvent::Lock).await;
                     }
                     None => {
                         error!(
-                            "saola-session: the session Lock signal stream ended — the D-Bus \
+                            "vordr: the session Lock signal stream ended — the D-Bus \
                              connection is gone; stopping so the daemon is restarted rather than \
                              left half-alive"
                         );
@@ -1543,7 +1541,7 @@ pub async fn run(wiring: SleepWiring, mut shutdown: tokio::sync::watch::Receiver
                     }
                     None => {
                         error!(
-                            "saola-session: the session Unlock signal stream ended — the D-Bus \
+                            "vordr: the session Unlock signal stream ended — the D-Bus \
                              connection is gone; stopping so the daemon is restarted rather than \
                              left half-alive"
                         );
@@ -1559,7 +1557,7 @@ pub async fn run(wiring: SleepWiring, mut shutdown: tokio::sync::watch::Receiver
                     }
                     None => {
                         error!(
-                            "saola-session: the logind NameOwnerChanged stream ended — the D-Bus \
+                            "vordr: the logind NameOwnerChanged stream ended — the D-Bus \
                              connection is gone; stopping so the daemon is restarted rather than \
                              left half-alive"
                         );
@@ -1570,7 +1568,7 @@ pub async fn run(wiring: SleepWiring, mut shutdown: tokio::sync::watch::Receiver
 
             _ = retry_tick.tick(), if lock_before_sleep && !machine.holds_inhibitor() => {
                 debug!(
-                    "saola-session: periodic check found no sleep inhibitor held — retrying \
+                    "vordr: periodic check found no sleep inhibitor held — retrying \
                      acquisition (E-5)"
                 );
                 // `ensure_inhibitor` is a private method of `SleepMachine`,
@@ -1588,7 +1586,7 @@ pub async fn run(wiring: SleepWiring, mut shutdown: tokio::sync::watch::Receiver
     debug!(
         state = ?machine.state(),
         inhibitor_held = machine.holds_inhibitor(),
-        "saola-session: sleep module final state"
+        "vordr: sleep module final state"
     );
     machine.release_for_shutdown();
 }
@@ -2306,17 +2304,17 @@ mod tests {
     #[test]
     fn a_bare_locker_command_has_no_arguments() {
         assert_eq!(
-            split_command("saola-lockscreen"),
-            Some(("saola-lockscreen".to_string(), Vec::new()))
+            split_command("midgard-lockscreen"),
+            Some(("midgard-lockscreen".to_string(), Vec::new()))
         );
     }
 
     #[test]
     fn a_locker_command_keeps_its_arguments_in_order() {
         assert_eq!(
-            split_command("  saola-lockscreen  --grace 5 "),
+            split_command("  midgard-lockscreen  --grace 5 "),
             Some((
-                "saola-lockscreen".to_string(),
+                "midgard-lockscreen".to_string(),
                 vec!["--grace".to_string(), "5".to_string()]
             ))
         );
@@ -2325,5 +2323,22 @@ mod tests {
     #[test]
     fn an_empty_locker_command_is_not_spawnable() {
         assert_eq!(split_command("   "), None);
+    }
+
+    /// The real spawner, not a fake: a `locker` that cannot be started must
+    /// report which program failed and which setting to change.
+    #[tokio::test]
+    async fn a_missing_locker_program_is_reported_by_name_and_setting() {
+        let program = "/nonexistent/vordr-test-no-such-locker";
+        let locker = CommandLocker::new(program.to_string());
+
+        let message = match locker.spawn_locker().await {
+            Ok(()) => String::new(),
+            Err(err) => err.to_string(),
+        };
+
+        assert!(message.contains(program), "{message:?}");
+        assert!(message.contains("`locker`"), "{message:?}");
+        assert!(message.contains("session.toml"), "{message:?}");
     }
 }

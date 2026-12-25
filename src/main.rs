@@ -1,4 +1,4 @@
-//! saola-session — idle, sleep and lock wiring for the Saola desktop
+//! vordr — idle, sleep and lock wiring for the Saola desktop
 //! environment.
 //!
 //! Stage 1 was a stub that printed the crate version and exited. Stage 3
@@ -77,7 +77,7 @@ fn main() -> ExitCode {
     match Cli::parse(std::env::args().skip(1)) {
         Cli::Run => run(),
         Cli::Version => {
-            println!("saola-session {}", env!("CARGO_PKG_VERSION"));
+            println!("vordr {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
         Cli::CheckConfig => {
@@ -102,8 +102,8 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Cli::Unrecognized(arg) => {
-            eprintln!("saola-session: unrecognized argument '{arg}'");
-            eprintln!("usage: saola-session [--version | --check-config]");
+            eprintln!("vordr: unrecognized argument '{arg}'");
+            eprintln!("usage: vordr [--version | --check-config]");
             ExitCode::FAILURE
         }
     }
@@ -121,7 +121,7 @@ fn run() -> ExitCode {
     init_tracing("info");
 
     let config = SessionConfig::load();
-    tracing::info!(?config, "saola-session: effective configuration loaded");
+    tracing::info!(?config, "vordr: effective configuration loaded");
 
     // Teaching note: building the runtime by hand (vs. `#[tokio::main]`)
     // is explained on `main`'s doc comment above; `enable_all()` turns on
@@ -135,7 +135,7 @@ fn run() -> ExitCode {
     {
         Ok(runtime) => runtime,
         Err(err) => {
-            tracing::error!(error = %err, "saola-session: failed to start the tokio runtime");
+            tracing::error!(error = %err, "vordr: failed to start the tokio runtime");
             return ExitCode::FAILURE;
         }
     };
@@ -173,7 +173,7 @@ fn run() -> ExitCode {
 ///   away, i.e. logind seeing a delay lock that outlives the daemon.
 /// - **A task that returns on its own is fatal** — see the `select!` below.
 async fn async_main(config: SessionConfig) -> ExitCode {
-    tracing::info!("saola-session: starting");
+    tracing::info!("vordr: starting");
 
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
 
@@ -236,7 +236,7 @@ async fn async_main(config: SessionConfig) -> ExitCode {
 
         shutdown_signalled = wait_for_shutdown_signal() => {
             if shutdown_signalled {
-                tracing::info!("saola-session: shutdown signal received, stopping module tasks");
+                tracing::info!("vordr: shutdown signal received, stopping module tasks");
                 ExitCode::SUCCESS
             } else {
                 // Stage 7's finding L-2: `wait_for_shutdown_signal` also
@@ -249,7 +249,7 @@ async fn async_main(config: SessionConfig) -> ExitCode {
                 // and stay down. Distinguishing the two cases here is what
                 // makes this genuinely a failure systemd restarts from.
                 tracing::error!(
-                    "saola-session: could not wait for a shutdown signal — stopping so systemd \
+                    "vordr: could not wait for a shutdown signal — stopping so systemd \
                      restarts us into a daemon that can actually hear SIGTERM/SIGINT"
                 );
                 ExitCode::FAILURE
@@ -257,7 +257,7 @@ async fn async_main(config: SessionConfig) -> ExitCode {
         }
         _ = tasks.join_next() => {
             tracing::error!(
-                "saola-session: a module task stopped on its own — exiting non-zero so the \
+                "vordr: a module task stopped on its own — exiting non-zero so the \
                  daemon is restarted rather than left running without one of its concerns"
             );
             ExitCode::FAILURE
@@ -279,11 +279,11 @@ async fn async_main(config: SessionConfig) -> ExitCode {
             // itself) or was cancelled. Either way: log loudly rather than
             // let it pass silently, per the severity rule that a strand-
             // but-look-alive daemon is worse than one that visibly failed.
-            tracing::error!(error = %err, "saola-session: a module task did not shut down cleanly");
+            tracing::error!(error = %err, "vordr: a module task did not shut down cleanly");
         }
     }
 
-    tracing::info!("saola-session: stopped");
+    tracing::info!("vordr: stopped");
     exit_code
 }
 
@@ -305,21 +305,21 @@ async fn wait_for_shutdown_signal() -> bool {
     let mut sigterm = match signal(SignalKind::terminate()) {
         Ok(sigterm) => sigterm,
         Err(err) => {
-            tracing::error!(error = %err, "saola-session: failed to install a SIGTERM handler");
+            tracing::error!(error = %err, "vordr: failed to install a SIGTERM handler");
             return false;
         }
     };
     let mut sigint = match signal(SignalKind::interrupt()) {
         Ok(sigint) => sigint,
         Err(err) => {
-            tracing::error!(error = %err, "saola-session: failed to install a SIGINT handler");
+            tracing::error!(error = %err, "vordr: failed to install a SIGINT handler");
             return false;
         }
     };
 
     tokio::select! {
-        _ = sigterm.recv() => tracing::info!("saola-session: received SIGTERM"),
-        _ = sigint.recv() => tracing::info!("saola-session: received SIGINT"),
+        _ = sigterm.recv() => tracing::info!("vordr: received SIGTERM"),
+        _ = sigint.recv() => tracing::info!("vordr: received SIGINT"),
     }
     true
 }

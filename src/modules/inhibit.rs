@@ -434,14 +434,14 @@ async fn decide_service_mode(claimant: &dyn NameClaimant) -> ServiceMode {
         Ok(ClaimOutcome::Claimed) => {
             info!(
                 name = SCREEN_SAVER_NAME,
-                "saola-session: claimed the ScreenSaver name — serving Inhibit/UnInhibit"
+                "vordr: claimed the ScreenSaver name — serving Inhibit/UnInhibit"
             );
             ServiceMode::Active
         }
         Ok(ClaimOutcome::AlreadyOwned) => {
             info!(
                 name = SCREEN_SAVER_NAME,
-                "saola-session: {SCREEN_SAVER_NAME} is already owned (niri's own shim, on every \
+                "vordr: {SCREEN_SAVER_NAME} is already owned (niri's own shim, on every \
                  machine Stage 2 checked) — staying inert rather than fighting over it; niri's \
                  own ext-idle-notify-v1 suppression already covers Inhibit/UnInhibit upstream of \
                  this daemon (docs/SIGNALS.md §4)"
@@ -451,7 +451,7 @@ async fn decide_service_mode(claimant: &dyn NameClaimant) -> ServiceMode {
         Err(err) => {
             warn!(
                 error = %err,
-                "saola-session: could not determine ScreenSaver name ownership — staying inert \
+                "vordr: could not determine ScreenSaver name ownership — staying inert \
                  rather than risk a double claim"
             );
             ServiceMode::Inert
@@ -509,15 +509,13 @@ impl Shared {
                 // crate.
                 let _ = self.active_tx.send(true);
                 info!(
-                    "saola-session: ScreenSaver inhibit became active — idle actions will be \
+                    "vordr: ScreenSaver inhibit became active — idle actions will be \
                      suppressed until it clears"
                 );
             }
             ActiveTransition::BecameInactive => {
                 let _ = self.active_tx.send(false);
-                info!(
-                    "saola-session: last ScreenSaver inhibit cleared — idle actions resume arming"
-                );
+                info!("vordr: last ScreenSaver inhibit cleared — idle actions resume arming");
             }
             ActiveTransition::Unchanged => {}
         }
@@ -563,7 +561,7 @@ impl ScreenSaverInterface {
         let Some(peer) = header.sender().map(ToString::to_string) else {
             warn!(
                 app = application_name,
-                "saola-session: ScreenSaver Inhibit arrived with no sender header — refusing to \
+                "vordr: ScreenSaver Inhibit arrived with no sender header — refusing to \
                  track an untrackable grant (it could never be cleaned up if the caller crashed)"
             );
             // A cookie the caller may harmlessly `UnInhibit` later; nothing
@@ -591,11 +589,7 @@ impl ScreenSaverInterface {
             Admission::Granted => {
                 info!(
                     app,
-                    reason,
-                    peer,
-                    cookie,
-                    active_count,
-                    "saola-session: ScreenSaver Inhibit granted"
+                    reason, peer, cookie, active_count, "vordr: ScreenSaver Inhibit granted"
                 );
             }
             Admission::RefusedPerPeerCap => {
@@ -604,7 +598,7 @@ impl ScreenSaverInterface {
                     peer,
                     cookie,
                     cap = "per-peer",
-                    "saola-session: ScreenSaver Inhibit refused — this peer already holds \
+                    "vordr: ScreenSaver Inhibit refused — this peer already holds \
                      MAX_GRANTS_PER_PEER live grants (D-1); the cookie is valid to UnInhibit but \
                      has no suppressing effect"
                 );
@@ -615,7 +609,7 @@ impl ScreenSaverInterface {
                     peer,
                     cookie,
                     cap = "total",
-                    "saola-session: ScreenSaver Inhibit refused — MAX_GRANTS_TOTAL live grants \
+                    "vordr: ScreenSaver Inhibit refused — MAX_GRANTS_TOTAL live grants \
                      are already held across all peers (D-1); the cookie is valid to UnInhibit \
                      but has no suppressing effect"
                 );
@@ -631,17 +625,14 @@ impl ScreenSaverInterface {
         };
         self.shared.apply(transition);
         if found {
-            debug!(
-                cookie,
-                "saola-session: ScreenSaver UnInhibit released a cookie"
-            );
+            debug!(cookie, "vordr: ScreenSaver UnInhibit released a cookie");
         } else {
             // Not a warning, let alone an error: an unknown/already-released
             // cookie is explicitly tolerated by the freedesktop cookie model
             // and by Stage 6's own task list ("double-UnInhibit").
             debug!(
                 cookie,
-                "saola-session: ScreenSaver UnInhibit for an unknown or already-released cookie \
+                "vordr: ScreenSaver UnInhibit for an unknown or already-released cookie \
                  — ignored, not an error"
             );
         }
@@ -681,7 +672,7 @@ async fn watch_for_vanished_peers(
         Err(err) => {
             error!(
                 error = %err,
-                "saola-session: could not subscribe to NameOwnerChanged — a crashed inhibiting \
+                "vordr: could not subscribe to NameOwnerChanged — a crashed inhibiting \
                  app's cookie will not be cleaned up automatically until the daemon restarts; \
                  Inhibit/UnInhibit keep working normally in the meantime"
             );
@@ -698,7 +689,7 @@ async fn watch_for_vanished_peers(
             biased;
 
             _ = shutdown.changed() => {
-                debug!("saola-session: inhibit peer-vanish watcher stopping");
+                debug!("vordr: inhibit peer-vanish watcher stopping");
                 return;
             }
 
@@ -724,7 +715,7 @@ async fn watch_for_vanished_peers(
                                     peer,
                                     grants = grants.join(", "),
                                     removed = dropped.len(),
-                                    "saola-session: a ScreenSaver-inhibiting peer disappeared \
+                                    "vordr: a ScreenSaver-inhibiting peer disappeared \
                                      from the bus without calling UnInhibit — dropped its \
                                      cookie(s) rather than leaving idle permanently suppressed"
                                 );
@@ -733,7 +724,7 @@ async fn watch_for_vanished_peers(
                         }
                         Err(err) => warn!(
                             error = %err,
-                            "saola-session: could not decode a NameOwnerChanged signal"
+                            "vordr: could not decode a NameOwnerChanged signal"
                         ),
                     },
                     None => {
@@ -754,7 +745,7 @@ async fn watch_for_vanished_peers(
                         // still the right one; only the words describing it
                         // were wrong.
                         error!(
-                            "saola-session: the NameOwnerChanged signal stream ended — the D-Bus \
+                            "vordr: the NameOwnerChanged signal stream ended — the D-Bus \
                              connection is gone; stopping so the daemon is restarted rather than \
                              left running with peer-vanish cookie cleanup silently disabled"
                         );
@@ -795,7 +786,7 @@ pub async fn run(inhibit_tx: watch::Sender<bool>, mut shutdown: watch::Receiver<
         Err(err) => {
             warn!(
                 error = %err,
-                "saola-session: no session bus connection — the ScreenSaver inhibit shim is \
+                "vordr: no session bus connection — the ScreenSaver inhibit shim is \
                  inert for this run (idle policy runs exactly as if nothing ever calls Inhibit, \
                  which is the safe default)"
             );
@@ -826,7 +817,7 @@ pub async fn run(inhibit_tx: watch::Sender<bool>, mut shutdown: watch::Receiver<
     {
         error!(
             error = %err,
-            "saola-session: could not register the ScreenSaver object at {SCREEN_SAVER_PATH} — \
+            "vordr: could not register the ScreenSaver object at {SCREEN_SAVER_PATH} — \
              the inhibit shim is inert for this run"
         );
         let _ = shutdown.changed().await;
@@ -847,7 +838,7 @@ pub async fn run(inhibit_tx: watch::Sender<bool>, mut shutdown: watch::Receiver<
     {
         warn!(
             error = %err,
-            "saola-session: could not register the legacy {SCREEN_SAVER_LEGACY_PATH} alias — \
+            "vordr: could not register the legacy {SCREEN_SAVER_LEGACY_PATH} alias — \
              continuing with only {SCREEN_SAVER_PATH} served"
         );
     }
@@ -867,7 +858,7 @@ pub async fn run(inhibit_tx: watch::Sender<bool>, mut shutdown: watch::Receiver<
                 Err(err) => {
                     error!(
                         error = %err,
-                        "saola-session: could not build the D-Bus proxy needed for peer-vanish \
+                        "vordr: could not build the D-Bus proxy needed for peer-vanish \
                          cleanup — Inhibit/UnInhibit still work (the ObjectServer registration \
                          above is independent of this), but a crashed inhibiting app's cookie \
                          will leak until the daemon restarts"
@@ -884,7 +875,7 @@ pub async fn run(inhibit_tx: watch::Sender<bool>, mut shutdown: watch::Receiver<
         }
     }
 
-    info!("saola-session: inhibit module stopping");
+    info!("vordr: inhibit module stopping");
 }
 
 #[cfg(test)]

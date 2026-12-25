@@ -1,10 +1,11 @@
-# saola-session
+# vordr
 
 Idle, sleep and lock wiring for [Saola](https://github.com/JorDunn/saola-panel),
 a Linux desktop environment built in Rust and targeting the
 [niri](https://github.com/YaLTeR/niri) compositor. One `systemd --user`
 daemon, one binary, unifying three concerns that gate each other and share
-one state machine:
+one state machine. `vordr` is also installed under the alias
+`midgard-session`, which says what it does.
 
 1. **Idle policy** (`ext-idle-notify-v1`) — lock the session after N minutes
    idle, power off the outputs after M.
@@ -64,24 +65,25 @@ system libraries beyond what `zbus` and `wayland-client` already need
 User-level throughout — nothing here ever needs `sudo`.
 
 ```bash
-install -Dm755 target/release/saola-session ~/.local/bin/saola-session
-install -Dm644 contrib/systemd/saola-session.service \
-    ~/.config/systemd/user/saola-session.service
+install -Dm755 target/release/vordr ~/.local/bin/vordr
+ln -sf vordr ~/.local/bin/midgard-session
+install -Dm644 contrib/systemd/midgard-session.service \
+    ~/.config/systemd/user/midgard-session.service
 ```
 
 If you installed the binary somewhere other than `~/.local/bin` (which must
 be on the `PATH` the user manager sees), edit `ExecStart=` in the copied
 unit file to match — the unit as shipped in this repo points at
-`/usr/bin/saola-session`, the path a distro package would use.
+`/usr/bin/vordr`, the path a distro package would use.
 
 Then either enable the systemd unit (recommended — it gets
 `Restart=on-failure` and the other fixes described in
-[`contrib/systemd/saola-session.service`](contrib/systemd/saola-session.service)'s
+[`contrib/systemd/midgard-session.service`](contrib/systemd/midgard-session.service)'s
 own comments):
 
 ```bash
 systemctl --user daemon-reload
-systemctl --user enable --now saola-session.service
+systemctl --user enable --now midgard-session.service
 ```
 
 ...or, for the simplest possible setup with no process-supervision benefits,
@@ -89,7 +91,7 @@ a `spawn-at-startup` line in `~/.config/niri/config.kdl` (the same mechanism
 this machine already uses for `saola-panel`):
 
 ```kdl
-spawn-at-startup "saola-session"
+spawn-at-startup "midgard-session"
 ```
 
 Prefer the systemd unit if you can: `Restart=on-failure` is what makes this
@@ -107,8 +109,8 @@ works. Three mechanisms make that true, each solving one of the manual
 steps:
 
 1. **Binaries land in `/usr/bin`** — on the user manager's default `PATH`,
-   so the shipped unit's `ExecStart=/usr/bin/saola-session` is already
-   correct and the default `locker "saola-lockscreen"` resolves with no
+   so the shipped unit's `ExecStart=/usr/bin/vordr` is already
+   correct and the default `locker` (`midgard-lockscreen`) resolves with no
    environment surgery.
 2. **The package ships a static enablement symlink**
    (`/usr/lib/systemd/user/graphical-session.target.wants/`) — the same
@@ -127,6 +129,43 @@ steps:
 The upshot: the manual sections above exist for hacking on this repo; end
 users of the Saola DE should only ever meet the package.
 
+## Upgrading from saola-session
+
+This daemon was called `saola-session`. It is now `vordr`, with the alias
+`midgard-session`. The lock screen it starts is now the `gleipnir` package,
+started as `midgard-lockscreen`.
+
+- **Install `gleipnir` and `vordr` together, in one transaction.** With only
+  one of the two renamed, the machine may not lock.
+- If `~/.config/saola/session.toml` has a `locker` setting that names
+  `saola-lockscreen`, change it to `midgard-lockscreen`. The app does not
+  read old names.
+- The systemd user unit is now `midgard-session.service`.
+  - A package install is started by the package's own symlink in
+    `graphical-session.target.wants`. You do not need to enable it.
+  - For a manual install, disable the old unit and enable the new one by
+    hand. Run the first command before you delete the old unit file, then
+    follow [Install](#install) to put the new files in place:
+
+    ```bash
+    systemctl --user disable saola-session.service
+    # after installing the new files:
+    systemctl --user daemon-reload
+    systemctl --user enable midgard-session.service
+    ```
+
+  - Update your own drop-ins (`saola-session.service.d/`), niri
+    `spawn-at-startup` lines and scripts that use the old names.
+- **Log out and in again right after the upgrade.** The old daemon that is
+  already running still calls `saola-lockscreen`, which the upgrade removes,
+  so it cannot lock the machine until it is replaced. Do not suspend or leave
+  the machine before you log out. After you log in, check the new daemon:
+
+  ```bash
+  systemctl --user status midgard-session
+  systemd-inhibit --list   # expect a row with WHO=vordr
+  ```
+
 ## Configuration — `~/.config/saola/session.toml`
 
 Entirely optional; every knob has a built-in default; the file is read once
@@ -139,7 +178,7 @@ order as the other Saola components.
 
 ```toml
 # ~/.config/saola/session.toml — every key optional; omit the file for defaults.
-locker = "saola-lockscreen"   # default; any command to spawn — no shell, plain argv
+locker = "midgard-lockscreen" # default; any command to spawn — no shell, plain argv
 lock-before-sleep = true      # default
 
 [idle]
@@ -155,7 +194,7 @@ below `[idle]` is thus `idle.lock-before-sleep`, a key the daemon ignores.
 |---|---|---|
 | `idle.lock-after-secs` | disabled | Idle timeout before the daemon spawns the locker, in whole seconds. Absent means the idle lock is **disabled**, not "some fallback timeout" — the daemon does not even open a Wayland connection if both `[idle]` timeouts are absent. |
 | `idle.power-off-after-secs` | disabled | Same value form as `lock-after-secs`, and an independent timeout: one does not imply or disable the other. Runs `niri msg action power-off-monitors` on expiry. |
-| `locker` | `"saola-lockscreen"` | The command spawned for every lock trigger (idle timeout, before-sleep, `loginctl lock-session`) — one spawn implementation, reused by all three. Resolved via `$PATH` at spawn time like any bare command. Split on whitespace only — no shell, no quoting, so a locker path that contains spaces is not expressible; this is deliberate (Architecture: a config file must not become a code-execution surface). |
+| `locker` | `"midgard-lockscreen"` | The command spawned for every lock trigger (idle timeout, before-sleep, `loginctl lock-session`) — one spawn implementation, reused by all three. Resolved via `$PATH` at spawn time like any bare command. Split on whitespace only — no shell, no quoting, so a locker path that contains spaces is not expressible; this is deliberate (Architecture: a config file must not become a code-execution surface). |
 | `lock-before-sleep` | `true` | Whether the before-sleep module spawns the locker on `PrepareForSleep`/`Lock` at all. |
 
 **Resilience rule, stated once because it matters more than the schema
@@ -183,7 +222,7 @@ file after you copy its settings.
 ### Validating a config edit — `--check-config`
 
 ```bash
-saola-session --check-config
+vordr --check-config
 ```
 
 Loads `session.toml` through the exact same loader the real daemon uses and
@@ -197,15 +236,16 @@ detail; `RUST_LOG` unset defaults `--check-config` to `warn`-level output
 (quieter than the real daemon's `info` default, since this is a
 human-facing command meant to show only the config plus its complaints).
 
-## Retiring `saola-lockscreen`'s interim session wiring
+## Retiring the lock screen's interim session wiring
 
 Before this daemon existed, `saola-lockscreen`'s `contrib/session/` directory
 scaffolded the same three concerns with a shell script + `systemd --user`
 unit for before-sleep locking, and a documented (but on this machine,
 never-installed) recommendation to add `swayidle` for idle-lock. Its own
 README says explicitly that this scaffolding exists only until a real
-`saola-session` package does — that package is this one. If you followed
-that README, retire its wiring now that this daemon covers the same ground
+`saola-session` package does — that package is this one, now named `vordr`.
+If you followed that README, retire its wiring now that this daemon covers the
+same ground
 with the actual state machine Architecture specifies (shared already-locked
 checks across idle/sleep, a real confirmation deadline, `KillMode=process`
 so a daemon restart can't kill a lock screen it just spawned, and the rest
@@ -226,7 +266,7 @@ systemctl --user daemon-reload
 # 3. If you ever added the recommended swayidle spawn-at-startup line,
 #    remove it from ~/.config/niri/config.kdl:
 #      spawn-at-startup "swayidle" "-w" "timeout" "300" "saola-lockscreen"
-# saola-session's own idle.lock-after-secs (session.toml, above) replaces it —
+# vordr's own idle.lock-after-secs (session.toml, above) replaces it —
 # swayidle itself can stay installed or be removed, your call; this daemon
 # doesn't care either way, it just stops needing swayidle for locking.
 ```
@@ -237,10 +277,10 @@ systemctl --user list-units 'saola-lock-before-sleep*'   # should be empty
 pgrep -fa swayidle                                        # only relevant if you'd installed it
 ```
 
-The manual lock keybind (`Mod+Escape` spawning `saola-lockscreen` directly)
-and the PAM policy (`contrib/pam/saola-lockscreen`) are **not** part of this
-retirement — this daemon does not touch either. Leave them exactly as
-`saola-lockscreen`'s own README installed them.
+The manual lock keybind (`Mod+Escape` spawning the lock screen directly, now
+as `midgard-lockscreen`) and the lock screen's PAM policy are **not** part of
+this retirement — this daemon does not touch either. Set them up as the lock
+screen's own README describes.
 
 ### PR-ready note for `saola-lockscreen/contrib/session/README.md`
 
@@ -249,12 +289,12 @@ pointing its interim wiring at this package. **Not applied here** — this
 repo never edits another repo's files; Jordan (or a future stage in that
 repo) applies it there.
 
-> **This directory is retired.** `saola-session`
-> (https://github.com/JorDunn/saola-session) now owns idle policy,
+> **This directory is retired.** `vordr`
+> (https://github.com/JorDunn/vordr) now owns idle policy,
 > before-sleep locking and `loginctl lock-session` as a real daemon with a
 > shared state machine across all three, replacing this directory's shell
 > script + `systemd --user` unit + `swayidle` recommendation. See
-> `saola-session`'s README for install instructions and the exact commands
+> `vordr`'s README for install instructions and the exact commands
 > to retire this directory's wiring. The PAM policy
 > (`contrib/pam/saola-lockscreen`) and the manual lock keybind are unaffected
 > and stay exactly as documented elsewhere in this file.
@@ -273,7 +313,7 @@ repo) applies it there.
   within a few more seconds regardless. A pathologically slow locker start
   (cold page cache, a stalled PAM/vault check) can in principle still lose
   that race. The daemon logs loudly (`lock NOT confirmed within the
-  deadline`) whenever this happens — `journalctl --user -u saola-session -p
+  deadline`) whenever this happens — `journalctl --user -u midgard-session -p
   warning` is where to look.
 - **The logind side cannot be exercised in a nested niri.** A nested
   compositor is not a logind session — no `LockedHint`, no
@@ -293,13 +333,13 @@ repo) applies it there.
   actually verify it is doing its job is:
 
   ```bash
-  systemd-inhibit --list | grep saola-session
-  # Expect a `sleep`/`delay` row, WHO=saola-session.
+  systemd-inhibit --list | grep vordr
+  # Expect a `sleep`/`delay` row, WHO=vordr.
   ```
 
   An `active (running)` unit with nothing in that output means before-sleep
   locking is not currently protected — check
-  `journalctl --user -u saola-session -p warning` for why.
+  `journalctl --user -u midgard-session -p warning` for why.
 - **The locker's environment matters.** The locker inherits this daemon's
   environment, unmodified. Under `systemd --user` that is the user
   manager's environment, which contains `WAYLAND_DISPLAY` only if the
@@ -314,9 +354,10 @@ repo) applies it there.
 
   The same applies to `PATH`, with a different (and louder) symptom: the
   user manager's default `PATH` is the system directories only — no
-  `~/.local/bin` — so the default `locker "saola-lockscreen"` fails to
+  `~/.local/bin` — so the default `locker` (`midgard-lockscreen`) fails to
   spawn at all (`FAILED to spawn the locker … No such file or directory` in
-  the journal; observed on this machine, 2026-08-03). The general fix is to
+  the journal; observed on this machine under the old names,
+  2026-08-03). The general fix is to
   put `~/.local/bin` on the user manager's `PATH`:
 
   ```bash
@@ -327,12 +368,12 @@ repo) applies it there.
   ```
 
   The narrow alternative is an absolute path in `session.toml`
-  (`locker "/home/jordan/.local/bin/saola-lockscreen"`), but fixing the
+  (`locker "/home/jordan/.local/bin/midgard-lockscreen"`), but fixing the
   user manager's `PATH` also covers every other user unit that shells out
   to something in `~/.local/bin`.
 - **A killed/crashed locker is not automatically re-spawned mid-session.**
   If the locker process dies while the compositor still considers the
-  session locked (niri's own fallback per `saola-lockscreen`'s `CLAUDE.md`:
+  session locked (niri's own fallback per the lock screen's `CLAUDE.md`:
   a dead lock client leaves niri's own lock surface up, accepting no
   password), this daemon does not currently notice and re-spawn a
   replacement — only a fresh idle timeout, `Lock` signal, or
@@ -343,7 +384,7 @@ repo) applies it there.
 
 ## The systemd unit, and why it looks the way it does
 
-[`contrib/systemd/saola-session.service`](contrib/systemd/saola-session.service)
+[`contrib/systemd/midgard-session.service`](contrib/systemd/midgard-session.service)
 is not systemd's defaults with a description slapped on — every non-default
 line traces back to a specific finding in
 [`docs/REVIEW-v0.1.md`](docs/REVIEW-v0.1.md) (Stage 7's exposure/silent-
@@ -380,8 +421,8 @@ running this sequence; everything upstream of it is read-only or unit-tested.
    above):
 
    ```bash
-   systemctl --user enable --now saola-session.service
-   systemctl --user status saola-session.service
+   systemctl --user enable --now midgard-session.service
+   systemctl --user status midgard-session.service
    ```
 
    Expect `active (running)` — but remember the known-limitations note
@@ -391,12 +432,12 @@ running this sequence; everything upstream of it is read-only or unit-tested.
 2. **Verify the delay inhibitor is actually held:**
 
    ```bash
-   systemd-inhibit --list | grep saola-session
+   systemd-inhibit --list | grep vordr
    ```
 
-   Expect one row, `WHAT=sleep`, `MODE=delay`, `WHO=saola-session`,
+   Expect one row, `WHAT=sleep`, `MODE=delay`, `WHO=vordr`,
    `WHY=Lock the session before sleep`. If this is empty, check
-   `journalctl --user -u saola-session -p warning` — either logind was
+   `journalctl --user -u midgard-session -p warning` — either logind was
    unreachable at startup (should self-heal within `RECONNECT_INTERVAL`,
    30s) or `lock-before-sleep = false` is set in `session.toml`.
 
@@ -411,7 +452,7 @@ running this sequence; everything upstream of it is read-only or unit-tested.
 
    Expect the screen to lock within roughly the ~360ms `docs/SIGNALS.md`
    measured (warm). If nothing happens, check
-   `journalctl --user -u saola-session` for a `FAILED to spawn the locker`
+   `journalctl --user -u midgard-session` for a `FAILED to spawn the locker`
    (most likely `~/.local/bin` missing from the user manager's `PATH` —
    see the locker-environment bullet under Known limitations for the fix)
    or a Wayland-connect error (`WAYLAND_DISPLAY` missing from the user
@@ -424,7 +465,7 @@ running this sequence; everything upstream of it is read-only or unit-tested.
    # Temporarily, in ~/.config/saola/session.toml:
    #   [idle]
    #   lock-after-secs = 20
-   systemctl --user restart saola-session.service
+   systemctl --user restart midgard-session.service
    ```
 
    Stop touching the keyboard/mouse for 20 seconds. Expect the locker to
@@ -442,7 +483,7 @@ running this sequence; everything upstream of it is read-only or unit-tested.
    Close the lid or run the command above, then resume the machine. Expect
    the locker to be on screen **at the moment the display comes back** —
    not the desktop, even briefly. Check
-   `journalctl --user -u saola-session` for `lock confirmed` (the happy
+   `journalctl --user -u midgard-session` for `lock confirmed` (the happy
    path) versus `lock NOT confirmed within the deadline` (still safe — the
    locker was started, per the design — but worth knowing which one
    actually happened). Repeat at least once more to build confidence the
@@ -457,9 +498,9 @@ any future release on real hardware.
 
 ## Credits
 
-- [saola-lockscreen](https://github.com/JorDunn/saola-lockscreen) — the
-  session locker this daemon spawns, and the closest sibling and convention
-  source for this repo's own `CLAUDE.md` and testing rules. Its
+- [gleipnir](https://github.com/JorDunn/saola-lockscreen) — the session
+  locker this daemon spawns as `midgard-lockscreen`, and the closest sibling and
+  convention source for this repo's own `CLAUDE.md` and testing rules. Its
   `contrib/session/` directory was the interim scaffolding this package
   replaces.
 - [saola-panel](https://github.com/JorDunn/saola-panel) — source of this

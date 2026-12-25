@@ -1,5 +1,5 @@
 [package]
-name = "saola-session"
+name = "vordr"
 version = "0.2.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
@@ -123,7 +123,7 @@ toml = "0.9"
 #     UI and no one watching in real time. Architecture's binding severity
 #     order (exposure > blocked-suspend > spurious-lock) has to survive
 #     into `journalctl` as something an operator can filter on after the
-#     fact (`journalctl --user -u saola-session -p warning`), not
+#     fact (`journalctl --user -u midgard-session -p warning`), not
 #     undifferentiated stderr lines that all look the same grep-wise.
 #     `tracing`'s `error!`/`warn!`/`info!`/`debug!` macros carry that
 #     severity in the event itself.

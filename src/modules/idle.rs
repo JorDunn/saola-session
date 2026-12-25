@@ -101,7 +101,7 @@ const POWER_OFF_TIMEOUT: Duration = Duration::from_secs(5);
 /// exiting on the first failure is what stops systemd's default start-rate
 /// limiter (`StartLimitBurst=5` over `StartLimitIntervalSec=10s`) from
 /// turning one lost boot race into a *permanently* `failed` unit — see
-/// `contrib/systemd/saola-session.service`'s own comment on the matching
+/// `contrib/systemd/midgard-session.service`'s own comment on the matching
 /// unit-level half of this fix (`RestartSec`/`StartLimitIntervalSec`).
 const STARTUP_CONNECT_ATTEMPTS: u32 = 10;
 
@@ -428,16 +428,16 @@ impl IdleExecutor {
             IdleOutcome::Suppressed(target) => {
                 info!(
                     %target,
-                    "saola-session: idle timeout suppressed by an active ScreenSaver inhibit"
+                    "vordr: idle timeout suppressed by an active ScreenSaver inhibit"
                 );
             }
             IdleOutcome::Rearmed(target) => {
-                debug!(%target, "saola-session: idle target re-armed after activity resumed");
+                debug!(%target, "vordr: idle target re-armed after activity resumed");
             }
             IdleOutcome::InhibitChanged(active) => {
                 info!(
                     active,
-                    "saola-session: idle inhibit-active flag changed (Stage 6's input)"
+                    "vordr: idle inhibit-active flag changed (Stage 6's input)"
                 );
             }
             IdleOutcome::Fired(IdleTarget::Lock) => {
@@ -451,17 +451,17 @@ impl IdleExecutor {
                 match tokio::time::timeout(POWER_OFF_TIMEOUT, self.power_off.power_off_monitors())
                     .await
                 {
-                    Ok(Ok(())) => info!("saola-session: powered off monitors after idle timeout"),
+                    Ok(Ok(())) => info!("vordr: powered off monitors after idle timeout"),
                     // Severity rule 3 (spurious lock is the *worst* thing on
                     // this module's plate, and a failed power-off is not
                     // even that): log and otherwise ignore, per Architecture.
                     Ok(Err(err)) => warn!(
                         error = %err,
-                        "saola-session: failed to power off monitors after idle timeout"
+                        "vordr: failed to power off monitors after idle timeout"
                     ),
                     Err(_) => warn!(
                         timeout_s = POWER_OFF_TIMEOUT.as_secs(),
-                        "saola-session: 'niri msg action power-off-monitors' timed out"
+                        "vordr: 'niri msg action power-off-monitors' timed out"
                     ),
                 }
             }
@@ -605,7 +605,7 @@ fn connect_and_register(
         ));
         info!(
             seconds = timeout.as_secs(),
-            "saola-session: idle-lock notification registered"
+            "vordr: idle-lock notification registered"
         );
     }
     if let Some(timeout) = idle.power_off_after {
@@ -617,7 +617,7 @@ fn connect_and_register(
         ));
         info!(
             seconds = timeout.as_secs(),
-            "saola-session: idle-power-off notification registered"
+            "vordr: idle-power-off notification registered"
         );
     }
 
@@ -663,7 +663,7 @@ fn wayland_thread_main(
                     attempt,
                     attempts = STARTUP_CONNECT_ATTEMPTS,
                     error = %err,
-                    "saola-session: Wayland connect failed at startup — retrying (a lost boot \
+                    "vordr: Wayland connect failed at startup — retrying (a lost boot \
                      race against the compositor is expected occasionally; a persistent failure \
                      past all attempts is not)"
                 );
@@ -697,13 +697,13 @@ fn wayland_thread_main(
 
     if ready_tx.send(Ok(())).is_err() {
         info!(
-            "saola-session: idle module's async side is already gone (shutdown raced Wayland \
+            "vordr: idle module's async side is already gone (shutdown raced Wayland \
              startup) — the Wayland thread has nothing left to report to and is exiting"
         );
         return;
     }
 
-    info!("saola-session: idle module connected to Wayland; dispatching");
+    info!("vordr: idle module connected to Wayland; dispatching");
     loop {
         match event_queue.blocking_dispatch(&mut state) {
             Ok(_) => {}
@@ -716,7 +716,7 @@ fn wayland_thread_main(
                 // `None` and treats as fatal — see `run`'s doc comment.
                 error!(
                     error = %err,
-                    "saola-session: Wayland dispatch failed — idle policy is no longer live"
+                    "vordr: Wayland dispatch failed — idle policy is no longer live"
                 );
                 return;
             }
@@ -755,7 +755,7 @@ pub async fn run(
 ) {
     if idle.lock_after.is_none() && idle.power_off_after.is_none() {
         info!(
-            "saola-session: idle policy disabled (no lock-after-secs or power-off-after-secs \
+            "vordr: idle policy disabled (no lock-after-secs or power-off-after-secs \
              in session.toml) — not opening a Wayland connection"
         );
         let _ = shutdown.changed().await;
@@ -769,13 +769,13 @@ pub async fn run(
     let (ready_tx, ready_rx) = oneshot::channel();
 
     let spawn_result = thread::Builder::new()
-        .name("saola-idle-wl".to_string())
+        .name("vordr-idle-wl".to_string())
         .spawn(move || wayland_thread_main(idle, event_tx, ready_tx));
 
     if let Err(err) = spawn_result {
         error!(
             error = %err,
-            "saola-session: could not start the Wayland dispatch thread — idle policy cannot run"
+            "vordr: could not start the Wayland dispatch thread — idle policy cannot run"
         );
         return;
     }
@@ -783,11 +783,11 @@ pub async fn run(
     match ready_rx.await {
         Ok(Ok(())) => {}
         Ok(Err(err)) => {
-            error!(error = %err, "saola-session: idle module failed to connect to Wayland");
+            error!(error = %err, "vordr: idle module failed to connect to Wayland");
             return;
         }
         Err(_) => {
-            error!("saola-session: the Wayland dispatch thread ended before reporting readiness");
+            error!("vordr: the Wayland dispatch thread ended before reporting readiness");
             return;
         }
     }
@@ -805,7 +805,7 @@ pub async fn run(
             biased;
 
             _ = shutdown.changed() => {
-                info!("saola-session: idle module stopping");
+                info!("vordr: idle module stopping");
                 break;
             }
 
@@ -819,7 +819,7 @@ pub async fn run(
                     Err(_) => {
                         inhibit_closed = true;
                         debug!(
-                            "saola-session: inhibit-active channel's sender is gone — idle \
+                            "vordr: inhibit-active channel's sender is gone — idle \
                              policy continues with the last-known inhibit state (Stage 6 not \
                              wired yet, or its task stopped)"
                         );
@@ -841,7 +841,7 @@ pub async fn run(
                         // daemon that looks running but will never lock or
                         // power off on idle again.
                         error!(
-                            "saola-session: the Wayland event channel closed — stopping so the \
+                            "vordr: the Wayland event channel closed — stopping so the \
                              daemon is restarted rather than left half-alive"
                         );
                         break;
