@@ -5,7 +5,7 @@ name: Release PKGBUILD
 # the real sha256 of the release tarball, and uploads the result as a release
 # asset. Nothing is pushed to the AUR (deliberately, for now — when that
 # changes, KSXGitHub/github-actions-deploy-aur is the piece to add back).
-# Copied from saola-panel's pkgbuild-release.yml; only the tag prefix differs.
+# Copied from saola-panel's pkgbuild-release.yml.
 #
 # Caveat inherited from release-plz.yml: events created with the default
 # workflow token do NOT trigger other workflows, so this only fires
@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to attach to (e.g. saola-session-v0.1.0)"
+        description: "Release tag to attach to (e.g. v0.3.0)"
         required: true
 
 permissions:
@@ -33,12 +33,13 @@ jobs:
         env:
           TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
         run: |
-          case "$TAG" in
-            saola-session-v*) ;;
-            *) echo "Not a saola-session release tag: $TAG" >&2; exit 1 ;;
-          esac
+          # Only plain versions: an Arch pkgver cannot contain a hyphen.
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Not a release tag (v<major>.<minor>.<patch>): $TAG" >&2
+            exit 1
+          fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "pkgver=${TAG#saola-session-v}" >> "$GITHUB_OUTPUT"
+          echo "pkgver=${TAG#v}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v7
         with:

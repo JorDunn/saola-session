@@ -25,10 +25,11 @@ semver_check = false
 # Per-crate GitHub release + tag when a crate changes. This repo is a
 # single crate, so "per-crate" here just means "this crate".
 git_release_enable = true
-# Pinned rather than release-plz's single-crate-repo default of plain
-# `v{version}`, so tags read the same across every Saola repo
-# (saola-theme-v0.2.0, saola-panel-v0.2.1, saola-session-v0.1.0, …).
-git_tag_name = "{{ package }}-v{{ version }}"
+# Plain `v{version}` tags, such as v0.3.0: the Midgard naming rule for an app
+# repository (libmidgard's docs/NAMING.md). Both release workflows and
+# contrib/aur/PKGBUILD depend on this form. Releases up to 0.2.0 were tagged
+# `saola-session-v{version}`; those tags stay.
+git_tag_name = "v{{ version }}"
 # One CHANGELOG.md at the repo root (release-plz default for a
 # single-crate repo).
 changelog_update = true
