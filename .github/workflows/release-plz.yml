@@ -22,15 +22,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      # Bridge for the first release after the rename to vordr: 0.2.0 was tagged
-      # `saola-session-v0.2.0`, but release-plz now looks for `v0.2.0`. Without
-      # it, this job tags and publishes a v0.2.0 from unreleased code. The
-      # alias stays in this runner and is never pushed. Delete this step once
-      # v0.3.0 is out.
-      - name: Alias the last release tag
-        run: |
-          git rev-parse -q --verify refs/tags/v0.2.0 >/dev/null ||
-            git tag v0.2.0 'saola-session-v0.2.0^{commit}'
       # Skip prerelease versions — a divergence from the siblings, which were
       # wired up at real versions. This crate sits at `0.1.0-dev` until the
       # Jordan-run suspend/resume test passes (CHANGELOG's Unreleased note:
@@ -76,16 +67,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      # Bridge for the first release after the rename to vordr: 0.2.0 was tagged
-      # `saola-session-v0.2.0`, but release-plz now looks for `v0.2.0`. Without
-      # it, this job finds no baseline. The alias stays in this runner and is
-      # never pushed. `^{commit}` matters: the old tag is annotated, and
-      # `git describe` cannot use an alias that names the tag object. Delete
-      # this step once v0.3.0 is out.
-      - name: Alias the last release tag
-        run: |
-          git rev-parse -q --verify refs/tags/v0.2.0 >/dev/null ||
-            git tag v0.2.0 'saola-session-v0.2.0^{commit}'
       # Same prerelease gate as the release job above, for the mirror-image
       # reason: with no tag and a `-dev` version, release-plz's initial-release
       # path opens a "release v0.1.0-dev" PR on every push — a release of the
@@ -128,10 +109,6 @@ jobs:
           tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)
           if [ -n "$tag" ]; then
             git worktree add --detach ../baseline "$tag"
-            # A baseline from before the rename holds the crate under its old
-            # name, which release-plz would take for a different, unreleased
-            # crate. Does nothing to later baselines.
-            sed -i 's/^name = "saola-session"$/name = "vordr"/' ../baseline/Cargo.toml
             args+=(--registry-manifest-path ../baseline/Cargo.toml)
           fi
           release-plz release-pr --git-token "$GITHUB_TOKEN" "${args[@]}"
