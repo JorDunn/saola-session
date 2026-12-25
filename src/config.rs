@@ -31,7 +31,7 @@
 //!
 //! ```toml
 //! # ~/.config/saola/session.toml — every key optional; omit the file for defaults.
-//! locker = "saola-lockscreen"   # default; any command to spawn
+//! locker = "midgard-lockscreen" # default; any command to spawn
 //! lock-before-sleep = true      # default
 //!
 //! [idle]
@@ -128,7 +128,7 @@ const FILE_NAME: &str = "session.toml";
 const STALE_FILE_NAME: &str = "session.kdl";
 
 /// `locker`'s default value — see the module doc comment's schema section.
-const DEFAULT_LOCKER: &str = "saola-lockscreen";
+const DEFAULT_LOCKER: &str = "midgard-lockscreen";
 
 /// The whole of `session.toml`, resolved to typed values — loaded once at
 /// boot (`SessionConfig::load`, called from `main.rs`) and never re-read
@@ -664,10 +664,7 @@ mod tests {
     #[test]
     fn garbage_file_falls_back_to_defaults() {
         let dir = std::env::temp_dir();
-        let path = dir.join(format!(
-            "saola-session-test-garbage-{}.toml",
-            std::process::id()
-        ));
+        let path = dir.join(format!("vordr-test-garbage-{}.toml", std::process::id()));
         std::fs::write(&path, "this is not = valid [[[ toml").expect("temp dir is writable");
 
         let config = SessionConfig::load_from(&path);
@@ -680,11 +677,18 @@ mod tests {
         );
     }
 
+    /// The lock screen is started by its alias, so that a new name for that
+    /// app cannot break locking.
+    #[test]
+    fn default_locker_is_the_lockscreen_alias() {
+        assert_eq!(SessionConfig::default().locker, "midgard-lockscreen");
+    }
+
     /// The missing-file default path: a path that doesn't exist at all falls
     /// back to defaults, not an error and not a panic.
     #[test]
     fn missing_file_falls_back_to_defaults() {
-        let path = std::env::temp_dir().join("saola-session-test-definitely-missing.toml");
+        let path = std::env::temp_dir().join("vordr-test-definitely-missing.toml");
         std::fs::remove_file(&path).ok();
 
         let config = SessionConfig::load_from(&path);
@@ -697,10 +701,7 @@ mod tests {
     /// other missing file. The KDL file is never parsed.
     #[test]
     fn a_stale_kdl_sibling_is_reported() {
-        let dir = std::env::temp_dir().join(format!(
-            "saola-session-test-stale-kdl-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("vordr-test-stale-kdl-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("temp dir is writable");
         let toml_path = dir.join(FILE_NAME);
         let kdl_path = dir.join(STALE_FILE_NAME);
@@ -718,10 +719,8 @@ mod tests {
     /// stay silent.
     #[test]
     fn no_stale_kdl_sibling_is_not_reported() {
-        let dir = std::env::temp_dir().join(format!(
-            "saola-session-test-no-stale-kdl-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("vordr-test-no-stale-kdl-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("temp dir is writable");
         let toml_path = dir.join(FILE_NAME);
 

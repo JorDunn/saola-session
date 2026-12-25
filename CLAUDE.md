@@ -1,8 +1,12 @@
-# saola-session — agent instructions
+# vordr — agent instructions
 
 Idle, sleep and lock wiring for Saola, a Linux desktop environment built in Rust.
+The repository, program and package are `vordr` (https://github.com/JorDunn/vordr),
+with the alias `midgard-session`; the app was called `saola-session` before. It
+starts the lock screen by its alias, `midgard-lockscreen` (package `gleipnir`).
 Closest sibling and convention source: [saola-lockscreen](https://github.com/JorDunn/saola-lockscreen)
-(the session locker this daemon spawns) — this file is derived from its `CLAUDE.md`.
+(the session locker this daemon spawns, now package `gleipnir`) — this file is
+derived from its `CLAUDE.md`.
 Repo-layout conventions (`rust-toolchain.toml`, `rustfmt.toml`, dual MIT/Apache
 license) come from [saola-panel](https://github.com/JorDunn/saola-panel). Target
 compositor: **niri** (`ext-idle-notify-v1` for idle, logind for sleep/lock).
@@ -109,7 +113,7 @@ feed it, tests drive it directly.
 clippy --all-targets -- -D warnings` gate above). This is not the lockscreen's
 "user gets locked out" framing — it's stricter in a different direction. This
 daemon's failure mode is **silent absence**: a crashed lockscreen leaves niri's own
-lock surface on screen (its safety net); a crashed `saola-session` leaves the machine
+lock surface on screen (its safety net); a crashed `vordr` leaves the machine
 about to suspend with no inhibitor held, or idling with a lock action that will never
 fire again, and nothing on screen says so. Systemd's `Restart=on-failure` (Stage 8)
 covers a clean process death, but only if the death is prompt and total — a task that
@@ -125,7 +129,7 @@ root.** This daemon is user-level throughout (`systemd --user`, the session D-Bu
 `ext-idle-notify-v1` as the logged-in user) — root should never be needed anywhere in
 it; if a stage thinks it needs `sudo`, that is a design smell to flag, not a command
 to run. The one system-level artifact this repo produces, `contrib/systemd/
-saola-session.service` (Stage 8), is a *user* unit — its own install instructions are
+midgard-session.service` (Stage 8), is a *user* unit — its own install instructions are
 `systemctl --user enable --now`, never anything under `/etc`.
 
 ## The nested-niri testing rule (binding, with this repo's logind caveat)
@@ -145,7 +149,7 @@ logind side is degraded in a nested test, never crash** — a nested run exercis
 `idle.rs` while `sleep.rs` sits inert for lack of a real session is expected and
 correct, not a bug to chase. Real-session logind checks are **Jordan-driven,
 read-only where possible** (`busctl get-property`, `systemd-inhibit --list`,
-`journalctl --user -u saola-session`), and **no stage or agent ever runs
+`journalctl --user -u midgard-session`), and **no stage or agent ever runs
 `systemctl suspend`** — suspend/resume end-to-end is a Jordan-run test Stage 8
 documents the sequence for, never something an agent triggers itself.
 
