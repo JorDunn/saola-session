@@ -1,0 +1,47 @@
+name: Epic
+description: A goal that groups several tasks as sub-issues. Never dispatched itself.
+type: Epic
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: The outcome this epic delivers and why it matters.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Acceptance criteria
+      description: What is true when the whole epic is done. Each task carries its own criteria.
+      placeholder: |
+        - [ ] ...
+    validations:
+      required: true
+  - type: textarea
+    id: validation
+    attributes:
+      label: Validation
+      description: How the finished epic is checked end to end, beyond each task's own tests.
+  - type: textarea
+    id: decisions
+    attributes:
+      label: Decisions
+      description: >-
+        The maintainer's answers given while planning, one per line, and the
+        decision issues still open (one per sitting). Unattended planning
+        says here that nothing was asked.
+  - type: textarea
+    id: blocked-by
+    attributes:
+      label: Blocked by
+      description: >-
+        Usually empty: ordering lives on the tasks. Where an epic waits on
+        work in another repo and a native link cannot be made, add one line
+        per blocker in exactly this form.
+      placeholder: "Blocked by: owner/repo#123"
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Out of scope, open questions, links. Tasks are attached as sub-issues, not listed here.

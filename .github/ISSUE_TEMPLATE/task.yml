@@ -1,0 +1,45 @@
+name: Task
+description: One unit of work - one issue, one branch, one pull request.
+type: Task
+# Adoption (github-orchestrator adopt_repo.py) fills the placeholder in
+# `projects:` with `<Owner>/<Project>` from the `## Board` section of
+# docs/DISPATCH.md (for example NodeTwo/2), so a task filed here lands on the
+# product's board. GitHub adds it only when the person filing has write
+# access to that board.
+projects: ["JorDunn/2"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What this task delivers and why. Name the epic it belongs to, if any.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Observable conditions that make this task done.
+      placeholder: |
+        - [ ] ...
+    validations:
+      required: true
+  - type: textarea
+    id: validation
+    attributes:
+      label: Validation
+      description: Tests to add or run, and any manual check after merge.
+    validations:
+      required: true
+  - type: textarea
+    id: blocked-by
+    attributes:
+      label: Blocked by
+      description: >-
+        Prefer native "blocked by" links. Where a link cannot be made, add
+        one line per blocker in exactly this form, with the full owner/repo.
+      placeholder: "Blocked by: owner/repo#123"
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes

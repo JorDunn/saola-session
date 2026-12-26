@@ -22,6 +22,9 @@ features_always_increment_minor = true
 # passing it as `--registry-manifest-path`). Until CI exists, `release-plz`
 # invocations are local/manual per this crate's current stage.
 semver_check = false
+# Only these commits open a release PR. Without this, a push of nothing but
+# chore, docs or ci commits proposes a patch release with an empty changelog.
+release_commits = '^(feat|fix|perf)(\(.*\))?!?:|^[a-z]+(\(.*\))?!:'
 # Per-crate GitHub release + tag when a crate changes. This repo is a
 # single crate, so "per-crate" here just means "this crate".
 git_release_enable = true
